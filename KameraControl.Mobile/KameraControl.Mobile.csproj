@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
+    <MobileTargetFrameworks Condition="'$(MobileTargetFrameworks)' == ''">net10.0-android;net10.0-ios</MobileTargetFrameworks>
+    <TargetFrameworks>$(MobileTargetFrameworks)</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
