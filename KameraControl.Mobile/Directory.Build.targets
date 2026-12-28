@@ -1,0 +1,7 @@
+<Project>
+  <!-- The emulator can time out extracting the individual assemblies.
+       Visual Studio can deploy these separately. Keep USB and CLI APKs standalone. -->
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(Configuration)' == 'Debug' and '$(TargetFramework)' == 'net10.0-android' and '$(SelectedPlatformGroup)' == 'Emulator'">
+    <EmbedAssembliesIntoApk>false</EmbedAssembliesIntoApk>
+  </PropertyGroup>
+</Project>

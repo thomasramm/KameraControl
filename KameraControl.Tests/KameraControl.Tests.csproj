@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../news.md" Link="news.md" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../KameraControl.Mobile/CameraSearch.cs" Link="CameraSearch.cs" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <ProjectReference Include="../KameraControl.Core/KameraControl.Core.csproj" />
+  </ItemGroup>
+</Project>

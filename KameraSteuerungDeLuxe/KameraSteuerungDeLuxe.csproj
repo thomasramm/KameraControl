@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,7 +8,9 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <Platforms>AnyCPU;x86;x64</Platforms>
-    <Title>KameraSteuerung DeLuxe</Title>
+    <Title>Kamerasteuerung DeLuxe</Title>
+    <Product>Kamerasteuerung DeLuxe</Product>
+    <AssemblyTitle>Kamerasteuerung DeLuxe</AssemblyTitle>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
@@ -93,7 +95,8 @@
 
   <ItemGroup>
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
-    <PackageReference Include="OnvifDiscovery" Version="2.1.1" />
+    <ProjectReference Include="../KameraControl.Core/KameraControl.Core.csproj" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
   </ItemGroup>
 
   <ItemGroup>

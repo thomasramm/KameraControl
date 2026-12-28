@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Xml.Serialization;
@@ -62,12 +62,16 @@ namespace KameraSteuerungDeLuxe
         }
 
         [XmlIgnore]
+        public bool Pending { get=>_pending; set { _pending=value; OnPropertyChanged(nameof(Background)); } }
+        private bool _pending;
+
+        [XmlIgnore]
         public SolidColorBrush Background
         {
             get
             {
                 //return (SolidColorBrush)new BrushConverter().ConvertFrom(Aktiv ? "#3597d0" : "#226084");
-                return new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Aktiv ? "#c94453" : "#226084"));
+                return new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Pending ? "#c96a0d" : Aktiv ? "#c94453" : "#226084"));
             }
         }
 

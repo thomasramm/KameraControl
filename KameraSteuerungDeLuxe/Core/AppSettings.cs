@@ -1,5 +1,6 @@
-﻿using IWshRuntimeLibrary;
-using Microsoft.Win32;
+using IWshRuntimeLibrary;
+using KameraControl.Core;
+using System.Windows;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Xml.Serialization;
@@ -8,6 +9,68 @@ namespace KameraSteuerungDeLuxe.Core
 {
     public class AppSettings
     {
+        public string LastReadNewsDate { get; set; } = "";
+        public bool HideReadNews { get; set; }
+        public int HttpPort { get; set; } = 80;
+        public int Timeout { get; set; } = 2;
+        public string Snapshot { get; set; } = "";
+        public List<string> OtherProfiles { get; set; } = [];
+
+        public Profile Profile() => new()
+        {
+            Host = CameraIP,
+            HttpPort = HttpPort,
+            TcpPort = CameraPort,
+            Timeout = Timeout,
+            Snapshot = Snapshot,
+            Speed = Speed,
+            On = int.TryParse(PresetCameraOn, out int on) ? on : null,
+            Off = int.TryParse(PresetCameraOff, out int off) ? off : null,
+            Scenes = DisplayButtons.Select(b => new Scene(int.Parse(b.Preset), b.Name, b.Icon, b.Aktiviert)).ToList()
+        };
+
+        public void Apply(Profile p)
+        {
+            p.Validate();
+            CameraIP = p.Host;
+            HttpPort = p.HttpPort;
+            CameraPort = p.TcpPort;
+            Timeout = p.Timeout;
+            Snapshot = p.Snapshot;
+            Speed = p.Speed;
+            PresetCameraOn = p.On?.ToString() ?? "Deaktiviert";
+            PresetCameraOff = p.Off?.ToString() ?? "Deaktiviert";
+            DisplayButtons.Clear();
+            foreach (var s in p.Scenes)
+                DisplayButtons.Add(new DisplayButton
+                {
+                    Position = DisplayButtons.Count + 1,
+                    Name = s.Name,
+                    Icon = s.Icon,
+                    Preset = s.Number.ToString(),
+                    Aktiviert = s.Visible
+                });
+        }
+
+        public AppSettings Copy()
+        {
+            var copy = (AppSettings)MemberwiseClone();
+            copy.DisplayButtons = [];
+            copy.OtherProfiles = [.. OtherProfiles];
+            copy.Apply(Profile());
+            return copy;
+        }
+
+        public void Commit(AppSettings draft)
+        {
+            Apply(draft.Profile());
+            OtherProfiles = draft.OtherProfiles;
+            HideWindowOnClick = draft.HideWindowOnClick;
+            ShowManualControlWindow = draft.ShowManualControlWindow;
+            ShowSystemButtons = draft.ShowSystemButtons;
+            OpenOnStart = draft.OpenOnStart;
+        }
+
         public bool FirstStart { get; set; } = false;
 
         public bool OpenOnStart { get; set; } = true;
@@ -47,54 +110,52 @@ namespace KameraSteuerungDeLuxe.Core
             "Settings.xml");
 
         private static readonly string AppName = "KameraSteuerungDeLuxe";
-        private static readonly string AutostartRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private static readonly string shortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), AppName + ".lnk");
 
-        public static void Save(AppSettings settings, bool? autostart = null)
+        public static bool Save(AppSettings settings, bool? autostart = null)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
 
                 var serializer = new XmlSerializer(typeof(AppSettings));
-                using var writer = new StreamWriter(FilePath);
-                serializer.Serialize(writer, settings);
-
-                if (autostart.HasValue)
-                    AppSettingsManager.SetAutostartEnabled(autostart);
+                using var stream = new MemoryStream();
+                serializer.Serialize(stream, settings);
+                Storage.Write(FilePath, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+                if (autostart.HasValue) SetAutostartEnabled(autostart);
+                return true;
             }
             catch (Exception ex)
             {
-                // optional: Logging oder Fehlermeldung
-                Console.WriteLine($"Fehler beim Speichern der Einstellungen: {ex.Message}");
+                MessageBox.Show(ex.Message, "Speichern fehlgeschlagen");
+                return false;
             }
         }
 
         public static AppSettings Load()
         {
-            AppSettings? settings = null;
-
-            try
+            foreach (var file in new[] { FilePath, FilePath + ".bak" })
             {
-                if (System.IO.File.Exists(FilePath))
+                if (!System.IO.File.Exists(file)) continue;
+                try
                 {
-                    var serializer = new XmlSerializer(typeof(AppSettings));
-                    using var reader = new StreamReader(FilePath);
-                    settings = (AppSettings?)serializer.Deserialize(reader);
+                    using var reader = new StreamReader(file);
+                    var settings = (AppSettings)new XmlSerializer(typeof(AppSettings)).Deserialize(reader)!;
+                    var profile = settings.Profile();
+                    profile.NormalizeLegacyScenes();
+                    settings.Apply(profile);
+                    return settings;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(file + "\n" + ex.Message + "\nVersuche Sicherung oder Standardwerte.", "Ladefehler");
+                    try { System.IO.File.Move(file, file + ".defekt-" + Guid.NewGuid()); }
+                    catch (Exception error) { MessageBox.Show(error.Message); }
                 }
             }
-            catch (Exception ex)
-            {
-                // optional: Logging oder Fehlermeldung
-                Console.WriteLine($"Fehler beim Laden der Einstellungen: {ex.Message}");
-            }
-            if (settings is null)
-            {
-                settings ??= new AppSettings();
-                LoadDefaultConfig(settings);
-            }
-
-            return settings;
+            var defaults = new AppSettings();
+            LoadDefaultConfig(defaults);
+            return defaults;
         }
 
         private static void LoadDefaultConfig(AppSettings settings)
@@ -122,7 +183,7 @@ namespace KameraSteuerungDeLuxe.Core
             {
                 WshShell shell = new();
                 IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(shortcutPath);
-                shortcut.Description = $"Startet {AppName} beim Windows-Start";
+                shortcut.Description = "Startet Kamerasteuerung DeLuxe beim Windows-Start";
                 shortcut.TargetPath = Environment.ProcessPath;
                 shortcut.WorkingDirectory = Path.GetDirectoryName(shortcut.TargetPath);
                 shortcut.Save();

@@ -1,13 +1,18 @@
-﻿using KameraSteuerungDeLuxe.Core;
+using KameraSteuerungDeLuxe.Core;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using KameraControl.Core;
 
 namespace KameraSteuerungDeLuxe
 {
     public class MainViewModel : INotifyPropertyChanged
     {
+        internal static CameraService Camera { get; } = new();
+        private int version;
+        private string status = string.Empty;
+        public string Status { get => status; set { status = value; OnPropertyChanged(); } }
         private ManualControlWindow? _manualWindow;
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -58,6 +63,9 @@ namespace KameraSteuerungDeLuxe
 
         public void Refresh()
         {
+            version++;
+            Camera.CancelPower();
+            Status = string.Empty;
             OnPropertyChanged(nameof(ManualControlButtonIsEnabled));
             OnPropertyChanged(nameof(ShowSystemButtons));
         }
@@ -104,43 +112,42 @@ namespace KameraSteuerungDeLuxe
             }
         }
 
+        public async Task Send(Func<Task> action, string label, string preset = "", bool hide = false)
+        {
+            var id = ++version;
+            Status = "Sende …";
+            foreach (var b in Buttons) b.Pending = b.Preset == preset;
+            try
+            {
+                await action();
+                if (id != version) return;
+                MarkActivePreset(preset);
+                Status = "Gesendet · " + label;
+                foreach (var b in Buttons) b.Pending = false;
+                if (hide && Settings.HideWindowOnClick)
+                {
+                    await Task.Delay(2000);
+                    if (id == version) Application.Current.MainWindow?.Hide();
+                }
+            }
+            catch (Exception e)
+            {
+                if (id != version) return;
+                foreach (var b in Buttons) b.Pending = false;
+                Status = "⚠ " + (e is OperationCanceledException ? "Zeitüberschreitung" : e.Message);
+            }
+        }
+
         private async void OnButtonClicked(object? param)
         {
-            if (param is not DisplayButton button)
-                return;
-
-            MarkActivePreset(button.Preset);
-
-            await HttpHelper.CameraPosition(Settings.CameraIP, button.Preset);
-
-            if (Settings.HideWindowOnClick)
-            {
-                await Task.Delay(2000);
-                Application.Current.MainWindow?.Hide();
-            }
+            if (param is DisplayButton b)
+                await Send(() => Camera.Preset(Settings.Profile(), int.Parse(b.Preset)), b.Name, b.Preset, true);
         }
 
-        private async void PowerOff(object? param)
-        {
-            if (Settings.PresetCameraOff.Length == 1)
-            {
-                await HttpHelper.CameraPosition(Settings.CameraIP, Settings.PresetCameraOff);
-                // 5 Sekunden asynchron warten
-                await Task.Delay(5000);
-            }
-            await HttpHelper.CameraPowerOff(Settings.CameraIP, Settings.CameraPort);
-        }
-
-        private async void PowerOn(object? param)
-        {
-            await HttpHelper.CameraPowerOn(Settings.CameraIP, Settings.CameraPort);
-
-            if (Settings.PresetCameraOn.Length == 1)
-            {
-                await HttpHelper.CameraPosition(Settings.CameraIP, Settings.PresetCameraOn);
-                MarkActivePreset(Settings.PresetCameraOn);
-            }
-        }
+        private async void PowerOff(object? param) =>
+            await Send(() => Camera.Power(Settings.Profile(), false), "Aus");
+        private async void PowerOn(object? param) =>
+            await Send(() => Camera.Power(Settings.Profile(), true), "Ein", Settings.PresetCameraOn);
 
         private void ShowManualMoveWindow(object? param)
         {
@@ -151,6 +158,7 @@ namespace KameraSteuerungDeLuxe
                     Left = Settings.OpenManualWindowPositionLeft,
                     Top = Settings.OpenManualWindowPositionTop
                 };
+                _manualWindow.Closed += (_, _) => _manualWindow = null;
                 _manualWindow.Show();
             }
             else

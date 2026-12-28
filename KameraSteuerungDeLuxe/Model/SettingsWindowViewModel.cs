@@ -1,4 +1,4 @@
-﻿using KameraSteuerungDeLuxe.Core;
+using KameraSteuerungDeLuxe.Core;
 using KameraSteuerungDeLuxe.Model;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -59,10 +59,9 @@ namespace KameraSteuerungDeLuxe
             "Kamera Aus",
         };
 
-        public List<string> AvailablePresets { get; set; } = new()
-        {
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"
-        };
+        public List<string> AvailablePresets { get; } = Enumerable.Range(0, 10).Select(i => i.ToString()).ToList();
+        public IEnumerable<string> PowerPresets => AvailablePresets.Prepend("Deaktiviert");
+        public AppSettings Draft => _settings;
 
         public ObservableCollection<DisplayButton> Buttons => _settings.DisplayButtons;
 
@@ -213,24 +212,19 @@ namespace KameraSteuerungDeLuxe
             }
         }
 
-        public async Task SearchCameras()
+        public async Task SearchCameras(CancellationToken token)
         {
             SearchIsIdle = false;
             AvailableCameras.Clear();
-
-            var cameras = await HttpHelper.SearchCamera();
-
-            foreach (Camera c in cameras)
+            try
             {
-                AvailableCameras.Add(c);
+                foreach (var host in await KameraControl.Core.CameraService.Discover(token))
+                    AvailableCameras.Add(new Camera("ONVIF", host));
+                token.ThrowIfCancellationRequested();
+                if (AvailableCamerasAny) SelectedCamera = AvailableCameras[0];
+                else MessageBox.Show("Keine Kamera gefunden. IP manuell eingeben.");
             }
-            if (AvailableCamerasAny)
-                SelectedCamera = AvailableCameras[0];
-            else
-                MessageBox.Show("Keine Kamera gefunden, bitte IP Adresse manuell eingeben,", "Suche erfolglos", MessageBoxButton.OK, MessageBoxImage.Warning);
-
-            OnPropertyChanged(nameof(AvailableCamerasAny));
-            SearchIsIdle = true;
+            finally { SearchIsIdle = true; OnPropertyChanged(nameof(AvailableCamerasAny)); }
         }
 
         protected void OnPropertyChanged([CallerMemberName] string? name = null)

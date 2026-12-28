@@ -1,4 +1,4 @@
-﻿using KameraSteuerungDeLuxe.Core;
+using KameraSteuerungDeLuxe.Core;
 using System.Windows;
 using System.Windows.Input;
 
@@ -13,8 +13,11 @@ namespace KameraSteuerungDeLuxe
 
         public ManualControlWindow(AppSettings settings)
         {
-            InitializeComponent();
             _settings = settings;
+            InitializeComponent();
+            Loaded += (_, _) => App.EnsureVisible(this);
+            Deactivated += async (_, _) => await Stop();
+            LostMouseCapture += async (_, e) => { if (e.OriginalSource is System.Windows.Controls.Button) await Stop(); };
             SpeedSlider.Value = _settings.Speed;
         }
 
@@ -28,52 +31,45 @@ namespace KameraSteuerungDeLuxe
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            _ = Stop();
             _settings.OpenManualWindowPositionLeft = this.Left;
             _settings.OpenManualWindowPositionTop = this.Top;
             AppSettingsManager.Save(_settings);
         }
 
-        private async void ButtonUp_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private async void Store(object sender, RoutedEventArgs e)
         {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.up, _settings.Speed);
+            await Stop();
+            var input = Microsoft.VisualBasic.Interaction.InputBox("Preset 0–9", "Position speichern");
+            if (int.TryParse(input, out int n) && n is >= 0 and <= 9 && MessageBox.Show($"Preset {n} überschreiben?", "Speichern", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                try { await MainViewModel.Camera.Preset(_settings.Profile(), n, true); }
+                catch (Exception ex) { MessageBox.Show(ex.Message); }
+            }
         }
 
-        private async void ButtonLeft_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private bool moving;
+        private async Task Stop()
         {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.left, _settings.Speed);
+            if (!moving) return;
+            moving = false;
+            try { await MainViewModel.Camera.Stop(); }
+            catch (Exception ex) { moving = true; MessageBox.Show("Stopp fehlgeschlagen: " + ex.Message); }
         }
-
-        private async void ButtonRight_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private async Task Move(string command)
         {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.right, _settings.Speed);
+            moving = true;
+            try { await MainViewModel.Camera.Move(_settings.Profile(), command); }
+            catch (Exception ex) { MessageBox.Show(ex.Message); }
         }
-
-        private async void ButtonDown_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.down, _settings.Speed);
-        }
-
-        private async void ButtonZoomIn_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.zoomin, _settings.Speed);
-        }
-
-        private async void ButtonZoomOut_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.zoomout, _settings.Speed);
-        }
-
-        private async void ButtonAll_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-        {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.ptzstop, _settings.Speed);
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.ptzstop, _settings.Speed);
-        }
-
-        private async void ButtonZoom_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-        {
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.zoomstop, _settings.Speed);
-            await HttpHelper.CameraMove(_settings.CameraIP, HttpHelper.MoveCommand.zoomstop, _settings.Speed);
-        }
+        private async void ButtonUp_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("up");
+        private async void ButtonLeft_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("left");
+        private async void ButtonRight_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("right");
+        private async void ButtonDown_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("down");
+        private async void ButtonZoomIn_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("zoomin");
+        private async void ButtonZoomOut_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => await Move("zoomout");
+        private async void ButtonAll_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => await Stop();
+        private async void ButtonZoom_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => await Stop();
 
         private void SymbolFastLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
@@ -88,7 +84,7 @@ namespace KameraSteuerungDeLuxe
         private void SpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             var newValue = (int)SpeedSlider.Value;
-            if (_settings != null && newValue != _settings?.Speed)
+            if (IsLoaded && newValue != _settings.Speed)
             {
                 _settings.Speed = (int)SpeedSlider.Value;
                 AppSettingsManager.Save(_settings);
